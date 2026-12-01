@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <g id="background">
+    <path fill="#fff" d="M0 0H1024V1024H0Z"/>
+  </g>
+  <g id="rectangular-body">
+    <path fill="#fff" stroke="#111" d="M83 83H478V378H83Z" stroke-width="6"/>
+  </g>
+  <g id="rectangular-inset">
+    <path fill="#e6e6e6" stroke="#111" d="M111 111H450V160H111Z" stroke-width="2"/>
+  </g>
+  <g id="circle">
+    <circle cx="740" cy="282" r="178" fill="#fff" stroke="#153db8" stroke-width="5"/>
+  </g>
+  <g id="section-divider">
+    <path fill="#111" d="M80 518H945V523H80Z"/>
+  </g>
+  <g id="vertical-simplex">
+    <path fill="#a00000" d="M80 560 82 557 502 799 500 803Z"/>
+  </g>
+  <g id="triangle">
+    <path fill="#fff" stroke="#0c7c2d" d="M623 623 896 701 701 857Z" stroke-width="4"/>
+  </g>
+  <g id="annotations" fill="#000" font-family="Arial, Helvetica, sans-serif" font-size="10">
+    <text x="100" y="630" data-ocr="Unlimited SVG smo test">Unlimited SVG smo test</text>
+    <text x="100" y="910" data-ocr="rectangle / circle / line / polygon">rectangle / circle / line / polygon</text>
+  </g>
+</svg>
