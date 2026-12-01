@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+models/
+output/
+output*/
+*.safetensors
+*.safetensors.index.json
+*.whl
+parts_*/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+!examples/*.png
+!docs/*.png
