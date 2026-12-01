@@ -13,8 +13,10 @@ This repo is the set of fixes and acceleration patches that make it work anyway.
 ![Original (left) vs. generated SVG (right)](docs/maid_compare.png)
 
 *Two illustrations, original on the left and SVG generated with `--graph` on the
-right. Top: 17,411 tokens in 312 s (56 tok/s), 42,700 characters of SVG. Bottom:
-12,515 tokens in 195 s (64 tok/s), 29,500 characters. Greedy decoding, no
+right. Both sides are 2048×2048 squares: a non-square original is padded with the
+same grey as at inference time, so proportions match and neither side is
+stretched. Top: 17,411 tokens in 312 s (56 tok/s), 42,700 characters of SVG.
+Bottom: 12,515 tokens in 195 s (64 tok/s), 29,500 characters. Greedy decoding, no
 temperature. Line art, hair highlights, lace frills and the apron whale are
 reproduced; the gold embroidery on the skirt hem and the apron print on the top
 image are simplified away.*
