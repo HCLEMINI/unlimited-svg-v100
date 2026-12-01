@@ -10,8 +10,12 @@ This repo is the set of fixes and acceleration patches that make it work anyway.
 
 ![Original (left) vs. generated SVG (right)](docs/maid_compare.png)
 
-*Original on the left, SVG generated with `--graph` on the right: 12,515 tokens in
-195 s (64 tok/s), 29,500 characters of SVG. Greedy decoding, no temperature.*
+*Two illustrations, original on the left and SVG generated with `--graph` on the
+right. Top: 17,411 tokens in 312 s (56 tok/s), 42,700 characters of SVG. Bottom:
+12,515 tokens in 195 s (64 tok/s), 29,500 characters. Greedy decoding, no
+temperature. Line art, hair highlights, lace frills and the apron whale are
+reproduced; the gold embroidery on the skirt hem and the apron print on the top
+image are simplified away.*
 
 ## What's here
 
@@ -27,8 +31,8 @@ This repo is the set of fixes and acceleration patches that make it work anyway.
 | `download_wheel.ps1` | Chunked parallel fetcher for the 2.4 GB CUDA torch wheel |
 | `show_result.py` | Re-open the comparison page for a finished run |
 
-`examples/` holds a synthetic smoke-test image and a cartoon character
-(`maid_chibi.jpg` → `maid_chibi_output.svg`) with its SVG output and render.
+`examples/` holds a synthetic smoke-test image and two cartoon illustrations
+(`maid_chibi_v.jpg`, `maid_chibi.jpg`) with their SVG outputs and renders.
 `docs/` holds the comparison image and screenshots of the preview page.
 
 ## Why the stock path fails on V100
