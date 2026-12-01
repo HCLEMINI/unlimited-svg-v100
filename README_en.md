@@ -91,6 +91,12 @@ python probe_gpu.py
 ```
 
 Set `UNLIMITED_SVG_MODEL_DIR` to the model directory, or pass `--model-dir` each time.
+To make it a persistent user-level variable in PowerShell (new terminals pick it
+up automatically):
+
+```powershell
+[Environment]::SetEnvironmentVariable('UNLIMITED_SVG_MODEL_DIR', 'D:\models\Unlimited-SVG-fp16', 'User')
+```
 
 ## Run
 

@@ -65,7 +65,11 @@ python patch_model.py --raw <raw> --out models/Unlimited-SVG-fp16
 python probe_gpu.py
 ```
 
-设置环境变量 `UNLIMITED_SVG_MODEL_DIR` 指向模型目录，或者每次运行时传 `--model-dir`。
+设置环境变量 `UNLIMITED_SVG_MODEL_DIR` 指向模型目录，或者每次运行时传 `--model-dir`。在 PowerShell 里这样设成永久的用户级变量，之后新开的终端都能直接用 `.\run_svg.bat`：
+
+```powershell
+[Environment]::SetEnvironmentVariable('UNLIMITED_SVG_MODEL_DIR', 'D:\models\Unlimited-SVG-fp16', 'User')
+```
 
 ## 运行
 

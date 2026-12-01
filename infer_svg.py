@@ -22,7 +22,9 @@ from transformers import AutoModel, AutoTokenizer
 
 from preview_server import LivePreview, repair_svg
 
-DEFAULT_MODEL_DIR = os.environ.get("UNLIMITED_SVG_MODEL_DIR", "models/Unlimited-SVG-fp16")
+DEFAULT_MODEL_DIR = os.environ.get("UNLIMITED_SVG_MODEL_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "models", "Unlimited-SVG-fp16"
+)
 
 
 def flatten_alpha(image):
@@ -171,9 +173,18 @@ def main():
     parser.add_argument("--out-dir", default="output")
     args = parser.parse_args()
 
+    model_dir = args.model_dir
+    # a missing local folder would otherwise be taken for a Hub repo id and
+    # fail with a misleading 401 after a network round-trip
+    if not os.path.isdir(model_dir):
+        parser.error(
+            "model directory not found: %s\n"
+            "set UNLIMITED_SVG_MODEL_DIR to the float16 model directory, "
+            "or pass --model-dir <path>" % model_dir
+        )
+
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    model_dir = args.model_dir
 
     print("loading tokenizer...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(model_dir, trust_remote_code=True)
