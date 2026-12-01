@@ -8,6 +8,11 @@ the stock Transformers path.
 The official requirements are x86-64 Linux with a BF16-capable NVIDIA GPU.
 This repo is the set of fixes and acceleration patches that make it work anyway.
 
+![Original (left) vs. generated SVG (right)](docs/maid_compare.png)
+
+*Original on the left, SVG generated with `--graph` on the right: 12,515 tokens in
+195 s (64 tok/s), 29,500 characters of SVG. Greedy decoding, no temperature.*
+
 ## What's here
 
 | File | Purpose |
@@ -22,8 +27,9 @@ This repo is the set of fixes and acceleration patches that make it work anyway.
 | `download_wheel.ps1` | Chunked parallel fetcher for the 2.4 GB CUDA torch wheel |
 | `show_result.py` | Re-open the comparison page for a finished run |
 
-`examples/` holds a synthetic smoke-test image and its SVG output.
-`docs/` holds screenshots of the preview page.
+`examples/` holds a synthetic smoke-test image and a cartoon character
+(`maid_chibi.jpg` → `maid_chibi_output.svg`) with its SVG output and render.
+`docs/` holds the comparison image and screenshots of the preview page.
 
 ## Why the stock path fails on V100
 
@@ -99,11 +105,11 @@ can fall into a repetition loop and burn the 30,000-token budget.
 
 Measured on a Tesla V100-SXM2-16GB, Windows 11, torch 2.6.0+cu124, FP16.
 
-| Mode | 351-token synthetic image | 15k–18k-token photos |
+| Mode | 351-token synthetic image | 12k–18k-token illustrations / photos |
 |---|---|---|
 | stock `infer_hf.py` path | 31.9 tok/s | ~28 tok/s |
 | `--fast` | 52.1 tok/s | — |
-| `--graph` | 67.7 tok/s | 54–58 tok/s |
+| `--graph` | 67.7 tok/s | 54–64 tok/s |
 
 Prefill (vision encoder + prompt) is a fixed ~22 s and is not accelerated.
 
