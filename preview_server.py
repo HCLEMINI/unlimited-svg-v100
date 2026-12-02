@@ -164,17 +164,9 @@ tick();
 </script></body></html>"""
 
 
-def repair_svg(text):
-    """Return a well-formed SVG made from the longest readable prefix of text."""
-    start = text.find('<svg')
-    if start < 0:
-        return ''
-    s = text[start:]
-    end = s.rfind('>')
-    if end <= 0:
-        return ''
-    s = s[:end + 1]
-
+def _autoclose(s):
+    """Close every tag left open in s. Returns (svg, None), or (None, offset) where a
+    closing tag has no matching opener."""
     stack = []
     for match in TAG_RE.finditer(s):
         closing, name, attrs, selfclose = match.groups()
@@ -186,15 +178,46 @@ def repair_svg(text):
                 while stack and stack[-1].lower() != low:
                     stack.pop()
                 stack.pop()
+            else:
+                return None, match.start()
         else:
             stack.append(name)
+    return s + ''.join('</%s>' % n for n in reversed(stack)), None
 
-    out = s + ''.join('</%s>' % name for name in reversed(stack))
+
+def _parses(svg):
     try:
-        ElementTree.fromstring(out)
+        ElementTree.fromstring(svg)
+        return True
     except Exception:
+        return False
+
+
+def repair_svg(text):
+    """Return a well-formed SVG made from the longest readable prefix of text.
+
+    Handles a generation that was cut off (open tags get closed) and one that
+    went wrong half-way (the part after the first unmatched closing tag is
+    dropped, then open tags are closed)."""
+    start = text.find('<svg')
+    if start < 0:
         return ''
-    return out
+    s = text[start:]
+    end = s.rfind('>')
+    if end <= 0:
+        return ''
+    s = s[:end + 1]
+
+    svg, stray = _autoclose(s)
+    if stray is None and _parses(svg):
+        return svg
+    # shorten to whole tags before the first unmatched closer until it parses
+    ends = [m.end() for m in TAG_RE.finditer(s) if stray is None or m.end() <= stray]
+    for cut in reversed(ends[:-1]):
+        svg, _ = _autoclose(s[:cut])
+        if _parses(svg):
+            return svg
+    return ''
 
 
 class LivePreview:

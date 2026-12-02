@@ -29,7 +29,7 @@ image are simplified away.*
 | `patch_model.py` | Patch the remote model code's hard-coded `bfloat16` → `float16` |
 | `infer_svg.py` | Inference entry point (CLI, live before/after preview) |
 | `runtime_accel.py` | `--fast`: SDPA attention, in-place KV cache, sync-free MoE |
-| `graph_decode.py` | `--graph`: CUDA-graph decode loop (bucketed KV cache) |
+| `graph_decode.py` | `--graph`: CUDA-graph decode loop with a bucketed KV cache; coordinates and group names stay greedy when sampling |
 | `preview_server.py` | Local browser page: side-by-side or slider comparison |
 | `probe_gpu.py` | Check SDPA backend behaviour on your GPU before trusting it |
 | `download_wheel.ps1` | Chunked parallel fetcher for the 2.4 GB CUDA torch wheel |
@@ -101,8 +101,9 @@ up automatically):
 ## Run
 
 ```powershell
-.\run_svg.bat image.png --graph                      # recommended
-.\run_svg.bat image.png --graph --temperature 0.6    # natural photos: sample to avoid loops
+.\run_svg.bat image.png --graph                      # diagrams, CAD, line art: greedy, recommended
+.\run_svg.bat image.png --graph --temperature 0.6    # illustrations, photos: sampled, more detail; try a few seeds
+.\run_svg.bat image.png --graph --temperature 0.6 --seed 3    # reproduce one run
 .\run_svg.bat image.png --fast                       # CUDA graph off
 .\run_svg.bat image.png                              # stock path, for A/B comparison
 ```
@@ -113,7 +114,12 @@ across both. The terminal prints a progress line every 50 tokens.
 
 Temperature guidance from the official README still applies: keep it at 0 for
 diagrams and CAD, use 0.5–0.8 for photos. Greedy decoding on a cluttered photo
-can fall into a repetition loop and burn the 30,000-token budget.
+can fall into a repetition loop and burn the 30,000-token budget. A sampled run
+depends on its random seed: each run picks one at random and prints it, so the
+same image gives different results from run to run; pass the printed `--seed`
+value to reproduce one. Why a higher temperature adds detail but tends to leave
+the picture incomplete, and what the `--graph` path does about it, is in the
+Sampling section below.
 
 ## Speed
 
@@ -171,6 +177,86 @@ Volta. Fusing q/k/v projections or gate/up projections was measured and made
 things marginally *slower* inside a graph. Going further needs speculative
 decoding with a draft model, which is out of scope here.
 
+## Sampling: more detail at higher temperature, but why does it stop fitting?
+
+For illustrations and photos, greedy decoding tends to come out flat: no
+expression on the face, lace and embroidery omitted. Sampling with a temperature
+brings much more detail, but the picture often ends up incomplete. A set of
+experiments on one illustration found the cause of both, and a fix.
+
+![Top row, left to right: original, greedy decoding, plain sampling. Bottom row: a derailed plain-sampling run and two geometry-aware runs with different seeds.](docs/sampling_compare.png)
+
+*Top row, left to right: original; greedy decoding, complete but plain; plain
+sampling at temperature 0.3, more detail, but the figure is enlarged and the feet
+fall off the bottom edge. Bottom row, left to right: plain sampling at 0.6 picked
+up a "comic panel" structure and drew panel lines over the hair; geometry-aware
+sampling at 0.6, seed 2; same settings, seed 3. The last two were produced with
+`--temperature 0.6 --geo-temp 0 --min-p 0.1`, before group names were added to
+the greedy set.*
+
+### Cause 1: coordinate noise accumulates
+
+In a normal SVG from this model, 40% of tokens are numbers, and 85% of those are
+path coordinates. Plain temperature sampling treats every token alike, so every
+coordinate is drawn with noise. The model also draws top-down: the face is placed
+relative to the hair it has already written, the skirt relative to the face, so a
+head outline that starts slightly too large drifts further with every stroke. In
+the experiments the greedy figure spans y 63 to 937 with margins on both sides;
+the sampled ones span 0 to 999 and fill the frame. The `legs` and `feet` groups
+are all there, just outside the canvas.
+
+### Cause 2: structural derailment
+
+From temperature 0.5 up, group names such as `page-background`,
+`panel-1-frame` and `speech-bubbles-and-captions` start to appear, although the
+source is a single illustration with no panels or speech bubbles. Manga pages
+from the training data become a competing mode at high temperature. Once the
+model has written `panel-1-characters` it goes on to draw panel lines and ends
+with an empty bubble group. Sampling parameters do not prevent this; a different
+seed does.
+
+### It is not caused by the acceleration patches
+
+The stock path, without `--fast` or `--graph`, at the same temperature 0.6 on the
+same image, produces the same `panel-1` groups and the same empty groups. The two
+paths part at character 93 on a near-tie and then diverge, yet fail the same way.
+Under greedy decoding `--graph` matches `generate()` token for token. The kernels
+decide speed, not this.
+
+### The fix: keep geometry greedy
+
+Tokens are handled in two classes. Numbers inside the geometry attributes (`d`,
+`x`, `y`, `cx`, `cy`, `r`, ...) and the group names inside `id` are decoded
+greedily; everything else is sampled. "Add another highlight stroke" is still a
+sampled choice, so the detail stays; coordinates carry no noise, so the picture
+stays in place. How many numbers get written is still decided by sampling; each
+number just takes the most likely value. A small tracker follows which attribute
+is being written, token by token; on a real 17,410-token output all 6,888 numeric
+tokens were classified correctly. It is on by default with `--graph` and
+`--temperature`; `--geo-temp` sets another temperature, and setting it equal to
+`--temperature` restores plain sampling. `--min-p` drops tokens whose probability
+is below a fraction of the top one; it did not stop the derailment in these tests
+and is off by default.
+
+Results on the same image at temperature 0.6:
+
+| Mode | Runs | Figure inside the frame | Acceptable result |
+|---|---|---|---|
+| plain sampling, independent random streams | 3 | 2 | 2 |
+| plain sampling, one shared random stream, temperatures 0.3 to 0.8 | 5 | 0 | 0 |
+| geometry kept greedy | 7 | 7 | 5 |
+
+The two failures in the last row were a missing face and a garbled structure.
+Both are seed problems, so it is worth running two or three seeds per image and
+keeping the best. One run takes about 4 minutes.
+
+### Seeds
+
+With `--temperature` above 0 each run picks a random seed and prints it. Earlier
+versions never seeded the generator, so every run used the same random stream:
+identical output at a given temperature, and highly correlated output across
+temperatures. The second row of the table is that situation. Fixed.
+
 ## Correctness notes
 
 - `--fast` with `--moe-variant loop` reproduces the stock path byte-for-byte.
@@ -181,6 +267,11 @@ decoding with a draft model, which is out of scope here.
 - `--graph` was verified token-for-token against `generate()` on the synthetic
   image and ran two 15k–18k-token photo generations across ~60 bucket boundaries
   without error.
+- With geometry kept greedy, the circle on the synthetic image gets exactly the
+  greedy coordinates, which shows the geometry really is greedy while structural
+  tokens are still sampled.
+- Sampled output depends on the seed. Quality varies from seed to seed; an
+  occasional seed leaves the face blank or garbles the structure. Pick another.
 - If `torch.cuda.is_available()` is `False`, the GPU is probably in TCC mode.
   Switching a Tesla card to WDDM on Windows has been reported to cause boot
   loops on some machines; check your driver setup before changing anything.
@@ -193,6 +284,8 @@ decoding with a draft model, which is out of scope here.
   them, and the SVG covers that square. The preview pads the original the same
   way so both sides line up.
 - Windows only. Linux with a newer GPU should use the official scripts.
+- `--geo-temp` works on the `--graph` path only. The stock path and `--fast`
+  alone do not have it, so sampled figures still enlarge and overflow there.
 - The model was trained on one prompt only, `<image> SVG:`: one image in, one
   complete SVG out. It cannot edit a finished SVG from a text instruction.
   Tested on the synthetic image: an English instruction appended to the prompt

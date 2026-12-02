@@ -9,6 +9,7 @@ Adapted from the official infer_hf.py:
 
 import argparse
 import os
+import random
 import re
 import sys
 import time
@@ -134,7 +135,8 @@ def run_graph_decode(model, tokenizer, decoder, streamer, image_file, directory,
     streamer.put(torch.tensor([[int(first)]]))
     ids = decoder.decode(
         first, max_new_tokens=args.max_new_tokens, temperature=args.temperature,
-        on_token=lambda t: streamer.put(torch.tensor([[t]])),
+        on_token=lambda t: streamer.put(torch.tensor([[t]])), seed=args.seed,
+        geo_temperature=args.geo_temp, min_p=args.min_p,
     )
     streamer.end()
     return tokenizer.decode([int(first)] + ids, skip_special_tokens=True)
@@ -168,6 +170,17 @@ def main():
                         help="enable only the SDPA attention and in-place cache")
     parser.add_argument("--moe-variant", choices=["loop", "bmm"], default="bmm",
                         help="fast MoE implementation: per-expert loop or batched matmul")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="sampling seed; a random one is picked and printed unless given")
+    parser.add_argument("--min-p", type=float, default=0.0,
+                        help="with --temperature: drop tokens below min-p times the top "
+                             "probability (e.g. 0.1); 0 samples from the full vocabulary")
+    parser.add_argument("--geo-temp", type=float, default=0.0,
+                        help="with --graph and --temperature (default 0): temperature for numbers "
+                             "inside geometry attributes (d, x, y, cx, cy, r, ...) and for every "
+                             "token inside id=\"...\"; 0 keeps coordinates and group names greedy "
+                             "while the choice of strokes is still sampled. Set it equal to "
+                             "--temperature to sample numbers like everything else")
     parser.add_argument("--model-dir", default=DEFAULT_MODEL_DIR,
                         help="float16 model directory (or set UNLIMITED_SVG_MODEL_DIR)")
     parser.add_argument("--out-dir", default="output")
@@ -175,6 +188,9 @@ def main():
                         help="task prompt; the model was trained on '<image> SVG:' only, "
                              "other text is passed through for experiments")
     args = parser.parse_args()
+    args.seed = args.seed if args.seed is not None else random.randrange(2 ** 31)
+    if args.temperature > 0:
+        print("[seed] %d  (pass --seed %d to reproduce)" % (args.seed, args.seed), flush=True)
 
     model_dir = args.model_dir
     # a missing local folder would otherwise be taken for a Hub repo id and
@@ -229,7 +245,8 @@ def main():
     graph_decoder = None
     if args.graph:
         from graph_decode import GraphDecoder
-        graph_decoder = GraphDecoder(model, eos_token_id=tokenizer.eos_token_id)
+        graph_decoder = GraphDecoder(model, eos_token_id=tokenizer.eos_token_id,
+                                     tokenizer=tokenizer)
         print("cuda graph decoder ready", flush=True)
 
     preview = None
@@ -258,6 +275,9 @@ def main():
         )
         if args.temperature > 0:
             kw.update(do_sample=True, temperature=args.temperature, top_p=1)
+            if args.min_p > 0:
+                kw.update(min_p=args.min_p)
+            torch.manual_seed(args.seed)
         else:
             kw.update(do_sample=False)
         kw.setdefault("streamer", streamer)
@@ -299,25 +319,32 @@ def main():
         return 0
 
     match = re.search(r"<svg\b.*?</svg>", text, re.DOTALL)
-    if match is None:
-        repaired = repair_svg(text)
+    svg, problem = None, "generation ended without a closing </svg> tag"
+    if match is not None:
+        svg = match.group()
+        problem = None
+        try:
+            ElementTree.fromstring(svg)
+        except ElementTree.ParseError as e:
+            svg, problem = None, "the SVG is not well-formed XML (%s)" % e
+    if problem is None:
+        (out_dir / "output.svg").write_text(svg, encoding="utf-8")
+        print("saved:", out_dir / "output.svg", flush=True)
         if preview is not None:
-            preview.finish(repaired or None)
-        if repaired:
-            incomplete = out_dir / "output_incomplete.svg"
-            incomplete.write_text(repaired, encoding="utf-8")
-            print("WARNING: generation ended without a closing </svg> tag.", flush=True)
-            print("saved repaired partial:", incomplete, flush=True)
-            if not args.strict:
-                return 2
-        raise RuntimeError("Incomplete SVG. See output.txt.")
-    svg = match.group()
-    ElementTree.fromstring(svg)
-    (out_dir / "output.svg").write_text(svg, encoding="utf-8")
-    print("saved:", out_dir / "output.svg", flush=True)
+            preview.finish(svg)
+        return 0
+    # keep whatever can still be rendered as a repaired partial
+    repaired = repair_svg(text)
     if preview is not None:
-        preview.finish(svg)
-    return 0
+        preview.finish(repaired or None)
+    if repaired:
+        incomplete = out_dir / "output_incomplete.svg"
+        incomplete.write_text(repaired, encoding="utf-8")
+        print("WARNING: %s." % problem, flush=True)
+        print("saved repaired partial:", incomplete, flush=True)
+        if not args.strict:
+            return 2
+    raise RuntimeError("Incomplete SVG (%s). See output.txt." % problem)
 
 
 if __name__ == "__main__":
