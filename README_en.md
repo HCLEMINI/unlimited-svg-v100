@@ -193,6 +193,13 @@ decoding with a draft model, which is out of scope here.
   them, and the SVG covers that square. The preview pads the original the same
   way so both sides line up.
 - Windows only. Linux with a newer GPU should use the official scripts.
+- The model was trained on one prompt only, `<image> SVG:`: one image in, one
+  complete SVG out. It cannot edit a finished SVG from a text instruction.
+  Tested on the synthetic image: an English instruction appended to the prompt
+  produced repeated garbage from the first token until the budget ran out; a
+  Chinese instruction, and feeding the existing SVG back together with an
+  instruction, both produced DeepSeek-OCR-style box coordinates instead of SVG.
+  `--prompt` exists for experiments only; leave it at the default.
 
 ## License
 

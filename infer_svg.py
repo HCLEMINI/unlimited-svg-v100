@@ -113,7 +113,7 @@ def run_graph_decode(model, tokenizer, decoder, streamer, image_file, directory,
         # we intercept that call to grab the exact inputs it built.
         with torch.inference_mode():
             model.infer(
-                tokenizer, prompt="<image> SVG:", image_file=image_file,
+                tokenizer, prompt=args.prompt, image_file=image_file,
                 output_path=directory, base_size=2048, image_size=2048,
                 crop_mode=False, eval_mode=True,
             )
@@ -171,6 +171,9 @@ def main():
     parser.add_argument("--model-dir", default=DEFAULT_MODEL_DIR,
                         help="float16 model directory (or set UNLIMITED_SVG_MODEL_DIR)")
     parser.add_argument("--out-dir", default="output")
+    parser.add_argument("--prompt", default="<image> SVG:",
+                        help="task prompt; the model was trained on '<image> SVG:' only, "
+                             "other text is passed through for experiments")
     args = parser.parse_args()
 
     model_dir = args.model_dir
@@ -278,7 +281,7 @@ def main():
         else:
             with torch.inference_mode():
                 raw = model.infer(
-                    tokenizer, prompt="<image> SVG:", image_file=str(prepared),
+                    tokenizer, prompt=args.prompt, image_file=str(prepared),
                     output_path=directory, base_size=2048, image_size=2048,
                     crop_mode=False, eval_mode=True,
                 )
